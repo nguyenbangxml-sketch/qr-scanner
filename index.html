@@ -1,1 +1,220 @@
 
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quét mã QR đơn hàng</title>
+
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: Arial, sans-serif;
+      background: #f1f5f9;
+      color: #172033;
+    }
+
+    .container {
+      max-width: 480px;
+      margin: 20px auto;
+      padding: 20px;
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 4px 18px #00000012;
+    }
+
+    h2 {
+      margin: 0 0 8px;
+      text-align: center;
+    }
+
+    .sub {
+      text-align: center;
+      color: #64748b;
+      font-size: 14px;
+      margin-bottom: 20px;
+    }
+
+    #reader {
+      width: 100%;
+      overflow: hidden;
+      border-radius: 12px;
+    }
+
+    #status {
+      margin-top: 16px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #eff6ff;
+      color: #1d4ed8;
+      text-align: center;
+      font-size: 14px;
+    }
+
+    #result {
+      display: none;
+      margin-top: 16px;
+      padding: 14px;
+      background: #ecfdf5;
+      border-radius: 10px;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+
+    #code {
+      font-size: 24px;
+      font-weight: bold;
+      margin: 10px 0;
+    }
+
+    button {
+      width: 100%;
+      border: 0;
+      border-radius: 10px;
+      padding: 14px;
+      margin-top: 12px;
+      font-size: 16px;
+      font-weight: bold;
+      background: #2563eb;
+      color: white;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+
+    .secondary {
+      background: #475569;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h2>QUÉT MÃ QR ĐƠN HÀNG</h2>
+    <div class="sub">Đưa mã QR vào giữa khung camera</div>
+
+    <div id="reader"></div>
+
+    <div id="status">Đang khởi động camera...</div>
+
+    <div id="result">
+      <div>Đã quét được mã đơn hàng:</div>
+      <div id="code"></div>
+      <div id="sendStatus">Đang gửi mã về ứng dụng...</div>
+      <button id="sendAgain" style="display:none" onclick="sendCode()">
+        Gửi mã về ứng dụng
+      </button>
+      <button class="secondary" onclick="location.reload()">
+        Quét mã khác
+      </button>
+    </div>
+  </div>
+
+  <script>
+    let scanner = null;
+    let scannedCode = "";
+    let isSending = false;
+
+    function setStatus(message) {
+      document.getElementById("status").textContent = message;
+    }
+
+    async function startScanner() {
+      try {
+        if (!window.Html5Qrcode) {
+          throw new Error("Không tải được thư viện quét QR.");
+        }
+
+        scanner = new Html5Qrcode("reader");
+
+        await scanner.start(
+          { facingMode: "environment" },
+          {
+            fps: 12,
+            qrbox: function(width, height) {
+              const size = Math.floor(Math.min(width, height) * 0.72);
+              return { width: size, height: size };
+            },
+            aspectRatio: 1
+          },
+          onScanSuccess,
+          function() {}
+        );
+
+        setStatus("Camera đã sẵn sàng. Anh hãy quét mã QR.");
+      } catch (error) {
+        setStatus(
+          "Không mở được camera. Hãy cho phép trình duyệt sử dụng camera và mở trang bằng HTTPS. " +
+          (error.message || "")
+        );
+      }
+    }
+
+    async function onScanSuccess(decodedText) {
+      if (scannedCode) return;
+
+      scannedCode = String(decodedText).trim();
+
+      if (!scannedCode) return;
+
+      try {
+        if (scanner) {
+          await scanner.stop();
+        }
+      } catch (e) {}
+
+      document.getElementById("reader").style.display = "none";
+      document.getElementById("result").style.display = "block";
+      document.getElementById("code").textContent = scannedCode;
+
+      sendCode();
+    }
+
+    function sendCode() {
+      if (!scannedCode || isSending) return;
+
+      if (!window.opener || window.opener.closed) {
+        document.getElementById("sendStatus").textContent =
+          "Không tìm thấy cửa sổ ứng dụng nhập liệu. Anh hãy mở trang quét từ ứng dụng chính.";
+        return;
+      }
+
+      isSending = true;
+      document.getElementById("sendStatus").textContent =
+        "Đang chuyển mã về ứng dụng...";
+
+      try {
+        window.opener.postMessage({
+          type: "QR_SCANNED",
+          code: scannedCode
+        }, "*");
+
+        document.getElementById("sendStatus").textContent =
+          "Đã gửi mã. Đang đóng cửa sổ quét...";
+
+        setTimeout(function() {
+          window.close();
+          isSending = false;
+        }, 500);
+
+      } catch (error) {
+        isSending = false;
+        document.getElementById("sendStatus").textContent =
+          "Gửi mã chưa thành công. Anh thử gửi lại.";
+        document.getElementById("sendAgain").style.display = "block";
+      }
+    }
+
+    startScanner();
+  </script>
+</body>
+</html>
+
